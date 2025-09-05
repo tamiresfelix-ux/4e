@@ -1,0 +1,361 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Who Wants to Be a Millionaire - Irregular Verbs</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background: linear-gradient(to bottom, #0a0a23, #1a1a3d);
+            color: white;
+            font-family: 'Arial', sans-serif;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin: 0;
+            overflow: hidden;
+        }
+        #game-container {
+            background: rgba(0, 0, 0, 0.9);
+            border-radius: 15px;
+            padding: 30px;
+            width: 90%;
+            max-width: 900px;
+            text-align: center;
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.5);
+            border: 2px solid #ffd700;
+        }
+        #stage {
+            background: url('https://via.placeholder.com/900x600/1a1a3d/ffd700?text=Reflective+Stage');
+            background-size: cover;
+            border-radius: 10px;
+            padding: 20px;
+            position: relative;
+            overflow: hidden;
+        }
+        #stage::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle, rgba(255, 215, 0, 0.2), transparent);
+            z-index: 0;
+        }
+        #question {
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid #ffd700;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            z-index: 1;
+            position: relative;
+        }
+        .answer-btn {
+            background: #2e2e5c;
+            border: 2px solid #ffd700;
+            margin: 10px;
+            padding: 15px;
+            color: white;
+            cursor: pointer;
+            transition: background 0.3s, transform 0.2s;
+            font-size: 1.1rem;
+            border-radius: 5px;
+        }
+        .answer-btn:hover {
+            background: #4a4a8e;
+            transform: scale(1.05);
+        }
+        .disabled {
+            background: #555;
+            cursor: not-allowed;
+        }
+        .correct {
+            background: #28a745 !important;
+            border-color: #fff !important;
+        }
+        .incorrect {
+            background: #dc3545 !important;
+            border-color: #fff !important;
+        }
+        #lifelines button {
+            margin: 5px;
+            padding: 10px 20px;
+            background: #2e2e5c;
+            border: 2px solid #ffd700;
+            color: white;
+            cursor: pointer;
+            border-radius: 5px;
+        }
+        #lifelines button:disabled {
+            background: #555;
+            cursor: not-allowed;
+        }
+        #money-ladder {
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid #ffd700;
+            padding: 10px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+        .glow {
+            animation: glow 2s infinite alternate;
+        }
+        @keyframes glow {
+            from { box-shadow: 0 0 10px #ffd700; }
+            to { box-shadow: 0 0 20px #ffd700; }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container" class="shadow-lg">
+        <div id="stage">
+            <h1 class="text-5xl font-bold mb-6 glow">Who Wants to Be a Millionaire?</h1>
+            <h2 class="text-2xl mb-4">Theme: Irregular Verbs (Past Simple)</h2>
+            <div id="money-ladder" class="text-lg mb-6">
+                <p>Current Prize: $<span id="current-money">0</span></p>
+                <p>Question: <span id="question-number">1</span>/15</p>
+            </div>
+            <div id="lifelines" class="mb-6">
+                <button id="skip-btn">Skip Question (2)</button>
+                <button id="notebook-btn">Consult Notebook</button>
+                <button id="friend-btn">Ask a Friend</button>
+            </div>
+            <div id="question" class="text-2xl"></div>
+            <div id="answers" class="grid grid-cols-2 gap-4"></div>
+            <div id="message" class="mt-6 text-lg"></div>
+            <button id="start-btn" class="mt-6 px-6 py-3 bg-green-600 rounded glow">Start Game</button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const questions = [
+                { question: "What is the past simple form of 'go'?", answers: ["Went", "Gone", "Goed", "Going"], correct: 0 },
+                { question: "What is the past simple form of 'see'?", answers: ["Saw", "Seen", "Seed", "Seeing"], correct: 0 },
+                { question: "What is the past simple form of 'eat'?", answers: ["Ate", "Eaten", "Eated", "Eating"], correct: 0 },
+                { question: "What is the past simple form of 'drink'?", answers: ["Drank", "Drunk", "Drinked", "Drinking"], correct: 0 },
+                { question: "What is the past simple form of 'write'?", answers: ["Wrote", "Written", "Writed", "Writing"], correct: 0 },
+                { question: "What is the past simple form of 'take'?", answers: ["Took", "Taken", "Taked", "Taking"], correct: 0 },
+                { question: "What is the past simple form of 'come'?", answers: ["Came", "Come", "Comed", "Coming"], correct: 0 },
+                { question: "What is the past simple form of 'run'?", answers: ["Ran", "Run", "Runned", "Running"], correct: 0 },
+                { question: "What is the past simple form of 'give'?", answers: ["Gave", "Given", "Gived", "Giving"], correct: 0 },
+                { question: "What is the past simple form of 'know'?", answers: ["Knew", "Known", "Knowed", "Knowing"], correct: 0 },
+                { question: "What is the past simple form of 'think'?", answers: ["Thought", "Thinked", "Thinked", "Thinking"], correct: 0 },
+                { question: "What is the past simple form of 'buy'?", answers: ["Bought", "Buyed", "Brought", "Buying"], correct: 0 },
+                { question: "What is the past simple form of 'break'?", answers: ["Broke", "Broken", "Breaked", "Breaking"], correct: 0 },
+                { question: "What is the past simple form of 'speak'?", answers: ["Spoke", "Spoken", "Speaked", "Speaking"], correct: 0 },
+                { question: "What is the past simple form of 'choose'?", answers: ["Chose", "Chosen", "Choosed", "Choosing"], correct: 0 },
+                { question: "What is the past simple form of 'drive'?", answers: ["Drove", "Driven", "Drived", "Driving"], correct: 0 },
+                { question: "What is the past simple form of 'fall'?", answers: ["Fell", "Fallen", "Falled", "Falling"], correct: 0 },
+                { question: "What is the past simple form of 'fly'?", answers: ["Flew", "Flown", "Flyed", "Flying"], correct: 0 },
+                { question: "What is the past simple form of 'forget'?", answers: ["Forgot", "Forgotten", "Forgoted", "Forgetting"], correct: 0 },
+                { question: "What is the past simple form of 'get'?", answers: ["Got", "Gotten", "Getted", "Getting"], correct: 0 },
+                { question: "What is the past simple form of 'hide'?", answers: ["Hid", "Hidden", "Hided", "Hiding"], correct: 0 },
+                { question: "What is the past simple form of 'lose'?", answers: ["Lost", "Losed", "Loosed", "Losing"], correct: 0 },
+                { question: "What is the past simple form of 'sing'?", answers: ["Sang", "Sung", "Singed", "Singing"], correct: 0 },
+                { question: "What is the past simple form of 'swim'?", answers: ["Swam", "Swum", "Swimmed", "Swimming"], correct: 0 },
+                { question: "What is the past simple form of 'wear'?", answers: ["Wore", "Worn", "Weared", "Wearing"], correct: 0 }
+            ];
+
+            const moneyLadder = [
+                100, 200, 300, 500, 1000, 2000, 4000, 8000,
+                16000, 32000, 64000, 125000, 250000, 500000, 1000000
+            ];
+
+            let currentQuestion = 0;
+            let correctAnswers = 0;
+            let skipCount = 2;
+            let notebookUsed = false;
+            let friendUsed = false;
+            let usedQuestions = [];
+            let gameStarted = false;
+
+            const startBtn = document.getElementById('start-btn');
+            const questionEl = document.getElementById('question');
+            const answersEl = document.getElementById('answers');
+            const messageEl = document.getElementById('message');
+            const currentMoneyEl = document.getElementById('current-money');
+            const questionNumberEl = document.getElementById('question-number');
+            const skipBtn = document.getElementById('skip-btn');
+            const notebookBtn = document.getElementById('notebook-btn');
+            const friendBtn = document.getElementById('friend-btn');
+
+            // Debugging: Check if elements are found
+            if (!startBtn) console.error("Start button not found!");
+            if (!questionEl || !answersEl || !messageEl || !currentMoneyEl || !questionNumberEl || !skipBtn || !notebookBtn || !friendBtn) {
+                console.error("One or more DOM elements are missing!");
+            }
+
+            startBtn.addEventListener('click', () => {
+                console.log("Start Game button clicked"); // Debug log
+                startGame();
+            });
+            skipBtn.addEventListener('click', skipQuestion);
+            notebookBtn.addEventListener('click', consultNotebook);
+            friendBtn.addEventListener('click', askFriend);
+
+            function shuffleArray(array) {
+                for (let i = array.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [array[i], array[j]] = [array[j], array[i]];
+                }
+            }
+
+            function startGame() {
+                console.log("Starting game..."); // Debug log
+                gameStarted = true;
+                startBtn.style.display = 'none';
+                currentQuestion = 0;
+                correctAnswers = 0;
+                skipCount = 2;
+                notebookUsed = false;
+                friendUsed = false;
+                usedQuestions = [];
+                skipBtn.textContent = `Skip Question (${skipCount})`;
+                skipBtn.disabled = false;
+                notebookBtn.disabled = false;
+                friendBtn.disabled = false;
+                currentMoneyEl.textContent = '0';
+                questionNumberEl.textContent = '1';
+                messageEl.textContent = '';
+                loadQuestion();
+            }
+
+            function loadQuestion() {
+                if (correctAnswers >= 15) {
+                    endGame(true);
+                    return;
+                }
+
+                let availableQuestions = questions.filter((_, index) => !usedQuestions.includes(index));
+                if (availableQuestions.length === 0) {
+                    endGame(false);
+                    return;
+                }
+
+                const randomIndex = Math.floor(Math.random() * availableQuestions.length);
+                const questionIndex = questions.indexOf(availableQuestions[randomIndex]);
+                usedQuestions.push(questionIndex);
+                const q = questions[questionIndex];
+
+                const shuffledAnswers = [...q.answers];
+                shuffleArray(shuffledAnswers);
+                const correctIndex = shuffledAnswers.indexOf(q.answers[q.correct]);
+
+                questionEl.textContent = q.question;
+                answersEl.innerHTML = '';
+                shuffledAnswers.forEach((answer, index) => {
+                    const btn = document.createElement('button');
+                    btn.className = 'answer-btn';
+                    btn.textContent = answer;
+                    btn.addEventListener('click', () => checkAnswer(index, correctIndex));
+                    answersEl.appendChild(btn);
+                });
+
+                questionNumberEl.textContent = correctAnswers + 1;
+                currentMoneyEl.textContent = correctAnswers > 0 ? moneyLadder[correctAnswers - 1] : 0;
+                messageEl.textContent = '';
+            }
+
+            function checkAnswer(selected, correct) {
+                console.log(`Answer selected: ${selected}, Correct: ${correct}`); // Debug log
+                const buttons = answersEl.getElementsByClassName('answer-btn');
+                for (let btn of buttons) {
+                    btn.disabled = true;
+                }
+                buttons[selected].classList.add(selected === correct ? 'correct' : 'incorrect');
+                if (selected !== correct) {
+                    buttons[correct].classList.add('correct');
+                    setTimeout(() => endGame(false), 2000);
+                } else {
+                    correctAnswers++;
+                    setTimeout(loadQuestion, 2000);
+                }
+            }
+
+            function skipQuestion() {
+                if (skipCount > 0) {
+                    skipCount--;
+                    skipBtn.textContent = `Skip Question (${skipCount})`;
+                    if (skipCount === 0) skipBtn.disabled = true;
+                    loadQuestion();
+                }
+            }
+
+            function consultNotebook() {
+                if (!notebookUsed) {
+                    notebookUsed = true;
+                    notebookBtn.disabled = true;
+                    const currentQ = questions[usedQuestions[usedQuestions.length - 1]];
+                    const correctAnswer = currentQ.answers[currentQ.correct];
+                    messageEl.textContent = `Notebook says: The correct past simple form is likely "${correctAnswer}".`;
+                }
+            }
+
+            function askFriend() {
+                if (!friendUsed) {
+                    friendUsed = true;
+                    friendBtn.disabled = true;
+                    const currentQ = questions[usedQuestions[usedQuestions.length - 1]];
+                    const correctAnswer = currentQ.answers[currentQ.correct];
+                    messageEl.textContent = `Your friend thinks the answer is "${correctAnswer}".`;
+                }
+            }
+
+            function endGame(won) {
+                questionEl.textContent = won ? 'Congratulations! You won $1,000,000!' : 'Game Over!';
+                answersEl.innerHTML = '';
+                messageEl.textContent = won ? '' : `You won $${correctAnswers > 0 ? moneyLadder[correctAnswers - 1] : 0}.`;
+                startBtn.textContent = 'Play Again';
+                startBtn.style.display = 'block';
+                skipBtn.disabled = true;
+                notebookBtn.disabled = true;
+                friendBtn.disabled = true;
+            }
+        });
+    </script>
+</body>
+</html>
